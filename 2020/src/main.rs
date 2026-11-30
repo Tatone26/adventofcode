@@ -1,3 +1,6 @@
+//! This runner has been created fully by LLM.
+//! The code for each days hasn't AT ALL. I'm doing everything by hand.
+
 use std::env;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::fs;
@@ -10,6 +13,8 @@ mod day02;
 mod day03;
 mod day04;
 mod day05;
+mod day06;
+mod day07;
 
 // ============================================================================
 // 1. Core Solution Abstraction
@@ -382,6 +387,8 @@ fn get_day_runner(day: u8, is_test: bool) -> Option<(Box<dyn DayRunner>, String)
         3 => make_runner(3, day03::parse, day03::part1, day03::part2),
         4 => make_runner(4, day04::parse, day04::part1, day04::part2),
         5 => make_runner(5, day05::parse, day05::part1, day05::part2),
+        6 => make_runner(6, day06::parse, day06::part1, day06::part2),
+        7 => make_runner(7, day07::parse, day07::part1, day07::part2),
 
         _ => return None,
     };
