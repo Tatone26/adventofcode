@@ -1,53 +1,105 @@
 pub struct ParsedData {
-    pub numbers: Vec<i64>,
-    pub target: i64,
+    pub numbers: Vec<u16>,
 }
 
 pub fn parse(input: &str) -> ParsedData {
-    let numbers: Vec<i64> = input
+    let numbers: Vec<u16> = input
         .lines()
-        .filter_map(|line| line.trim().parse::<i64>().ok())
+        .filter_map(|line| line.parse::<u16>().ok())
         .collect();
 
-    ParsedData {
-        numbers,
-        target: 2020,
-    }
+    ParsedData { numbers }
 }
 
-// an idea would be to sort the numbers to "find" directly what is necessary, but it may not be faster than this.
-
 pub fn part1(data: &ParsedData) -> (i64, ()) {
-    let mut p1_val = 0;
+    let mut array: [u8; 1000] = [0; 1000];
 
-    'myloop: for (idx, &i) in data.numbers.iter().enumerate() {
-        for &j in data.numbers.iter().skip(idx + 1) {
-            if (i + j) == data.target {
-                p1_val = i * j;
-                break 'myloop;
-            }
-        }
+    for i in data.numbers.iter() {
+        array[*i as usize] += 1;
     }
+
+    let first = array
+        .iter_mut()
+        .enumerate()
+        .max_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    let second = array
+        .iter_mut()
+        .enumerate()
+        .max_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    let third = array
+        .iter_mut()
+        .enumerate()
+        .max_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    let p1_val = first.0 as i64 * second.0 as i64 * third.0 as i64;
 
     (p1_val, ())
 }
 
 pub fn part2(data: &ParsedData, _ctx: &()) -> i64 {
-    let mut p2_val = 0;
+    let mut array: [u8; 1000] = [0; 1000];
 
-    'myloop: for (idx, &i) in data.numbers.iter().enumerate() {
-        for (idx2, &j) in data.numbers.iter().skip(idx + 1).enumerate() {
-            if (i + j) > data.target {
-                continue;
-            }
-            for &k in data.numbers.iter().skip(idx + idx2 + 1) {
-                if (i + j + k) == data.target {
-                    p2_val = i * j * k;
-                    break 'myloop;
-                }
-            }
-        }
+    for i in data.numbers.iter() {
+        array[*i as usize] += 1;
     }
 
-    p2_val
+    let first = array
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, x)| **x > 0)
+        .min_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    array[first.0] = 0;
+
+    let second = array
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, x)| **x > 0)
+        .min_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    let third = array
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, x)| **x > 0)
+        .min_by(|x, y| x.1.cmp(&y.1))
+        .map(|(x, y)| {
+            let temp = *y;
+            *y = 0;
+            (x, temp)
+        })
+        .unwrap_or((0, 0));
+
+    first.0 as i64 * second.0 as i64 * third.0 as i64
 }
