@@ -1,22 +1,70 @@
 pub struct ParsedData {
-    pub numbers: Vec<u16>,
+    pub program: Vec<u8>,
 }
 
 pub fn parse(input: &str) -> ParsedData {
-    let numbers: Vec<u16> = input
-        .lines()
-        .filter_map(|line| line.parse::<u16>().ok())
-        .collect();
+    let program = input.lines().next().unwrap().as_bytes().into();
 
-    ParsedData { numbers }
+    ParsedData { program }
 }
 
-pub fn part1(data: &ParsedData) -> (i64, ()) {
-    let p1_val = 5;
-
-    (p1_val, ())
+#[inline(always)]
+const fn char_to_number(c: &u8) -> u8 {
+    match c {
+        b'r' => 1,
+        b'o' => 2,
+        b'y' => 3,
+        b'g' => 4,
+        b'b' => 5,
+        b'v' => 6,
+        _ => 0,
+    }
 }
 
-pub fn part2(data: &ParsedData, _ctx: &()) -> Option<i64> {
-    Some(15)
+pub fn part1(data: &ParsedData) -> (u64, ()) {
+    let first_n = char_to_number(&data.program[0]);
+    let first_move = if first_n == 0 { 6 } else { first_n - 1 };
+    let p1_val: u64 = data
+        .program
+        .iter()
+        .map(char_to_number)
+        .fold(1u64, |acc, x| {
+            let y = (acc % 6) as u8;
+            acc + if y > x { y - x } else { y + 6 - x } as u64 // diff between x and y, in [1, 6]
+        });
+
+    (p1_val + first_move as u64, ())
+}
+
+#[inline(always)]
+const fn char_to_order(c: &u8) -> u8 {
+    match c {
+        b'r' => 1,
+        b'o' => 6,
+        b'y' => 5,
+        b'g' => 4,
+        b'b' => 3,
+        b'v' => 2,
+        _ => 0,
+    }
+}
+
+pub fn part2(data: &ParsedData, _ctx: &()) -> Option<usize> {
+    // Hypothesis : there are other 'r' in the program. Otherwise, it breaks.
+
+    // 'perfect' order : r v b g y o
+    let mut quick_hash: u8 = 0;
+    data.program
+        .iter()
+        .map(char_to_order) // only 1-6
+        .for_each(|x| quick_hash |= 1 << x);
+
+    let uniques = quick_hash.count_ones() as usize; // number of different chars in program
+    let max_order = 7 - quick_hash.leading_zeros() as usize; // 'biggest' char (via char_to_order logic)
+    let missing = max_order - uniques; // number of chars missing in the 'perfect' order, between r and max_order
+
+    // magic formula
+    let distance: usize = (data.program.len() - uniques + 1) * 6 + 5 * (uniques - 1) - missing;
+
+    Some(distance)
 }

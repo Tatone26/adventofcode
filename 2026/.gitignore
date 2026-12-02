@@ -5,3 +5,5 @@
 *.lock
 */.*
 *kate
+*.old
+*.gz

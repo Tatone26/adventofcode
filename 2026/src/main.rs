@@ -378,7 +378,7 @@ fn main() {
 
         let _ = writeln!(
             out,
-            "Total:  \x1b[1;36m{:.3?}\x1b[0m \x1b[2m({:.3?} computing)\x1b[0m\n",
+            "Total:  \x1b[1;36m{:.3?}\x1b[0m \x1b[2m(\x1b[33m{:.3?}\x1b[0m computing)\x1b[0m\n",
             res.total_median, res.compute_median
         );
 
@@ -393,7 +393,7 @@ fn main() {
 
     let _ = writeln!(
         out,
-        "Total Execution Time: \x1b[1;36m{:.3?}\x1b[0m \x1b[2m({:.3?} computing)\x1b[0m",
+        "Total Execution Time: \x1b[1;36m{:.3?}\x1b[0m \x1b[2m(\x1b[33m{:.3?}\x1b[0m computing)\x1b[0m",
         total_duration, total_compute_duration
     );
     let _ = out.flush();
