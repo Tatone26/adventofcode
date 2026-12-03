@@ -5,6 +5,8 @@ use std::env;
 use std::fmt::{Display, Formatter, Result as FmtResult};
 use std::fs;
 use std::hint::black_box;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -15,6 +17,11 @@ mod day04;
 mod day05;
 mod day06;
 mod day07;
+mod day08;
+// mod day09;
+// mod day10;
+// mod day11;
+// mod day12;
 
 // ============================================================================
 // 1. Core Solution Abstraction
@@ -119,6 +126,7 @@ pub struct BenchmarkResult {
     pub parse_stats: TimingStats,
     pub p1_stats: TimingStats,
     pub p2_stats: Option<TimingStats>,
+    pub compute_median: Duration,
     pub total_median: Duration,
 }
 
@@ -126,11 +134,13 @@ pub trait DayRunner {
     fn run(&self, input: &str, warmup: usize, samples: usize) -> BenchmarkResult;
 }
 
-struct DaySolver<T, C, P, F1, F2>
+struct DaySolver<T, C, P, F1, F2, S1, S2>
 where
     P: Fn(&str) -> T,
-    F1: Fn(&T) -> (Solution, C),
-    F2: Fn(&T, &C) -> Solution,
+    F1: Fn(&T) -> (S1, C),
+    F2: Fn(&T, &C) -> S2,
+    S1: Into<Solution>,
+    S2: Into<Solution>,
 {
     day: u8,
     parse: P,
@@ -138,11 +148,13 @@ where
     part2: F2,
 }
 
-impl<T, C, P, F1, F2> DayRunner for DaySolver<T, C, P, F1, F2>
+impl<T, C, P, F1, F2, S1, S2> DayRunner for DaySolver<T, C, P, F1, F2, S1, S2>
 where
     P: Fn(&str) -> T,
-    F1: Fn(&T) -> (Solution, C),
-    F2: Fn(&T, &C) -> Solution,
+    F1: Fn(&T) -> (S1, C),
+    F2: Fn(&T, &C) -> S2,
+    S1: Into<Solution>,
+    S2: Into<Solution>,
 {
     fn run(&self, input: &str, warmup: usize, samples: usize) -> BenchmarkResult {
         // 1. Benchmark Parsing
@@ -150,17 +162,21 @@ where
             black_box((self.parse)(black_box(input)));
         }
         let mut parse_samples = Vec::with_capacity(samples);
-        for _ in 0..samples {
+        let mut parsed_data = None;
+
+        for i in 0..samples {
             let start = Instant::now();
             let parsed = (self.parse)(black_box(input));
             let elapsed = start.elapsed();
-            black_box(parsed);
+            if i == 0 {
+                parsed_data = Some(parsed);
+            } else {
+                black_box(parsed);
+            }
             parse_samples.push(elapsed);
         }
         let parse_stats = compute_stats(&mut parse_samples);
-
-        // Pre-parse once for algorithm execution timing
-        let parsed_data = (self.parse)(input);
+        let parsed_data = parsed_data.unwrap_or_else(|| (self.parse)(input));
 
         // 2. Benchmark Part 1
         for _ in 0..warmup {
@@ -168,26 +184,41 @@ where
         }
         let mut p1_samples = Vec::with_capacity(samples);
         let mut p1_sol = Solution::None;
+        let mut context = None;
 
         for i in 0..samples {
             let start = Instant::now();
-            let (sol, _ctx) = (self.part1)(black_box(&parsed_data));
+            let (sol, ctx) = (self.part1)(black_box(&parsed_data));
             let elapsed = start.elapsed();
             if i == 0 {
-                p1_sol = sol;
+                p1_sol = sol.into();
+                context = Some(ctx);
+            } else {
+                black_box((sol, ctx));
             }
             p1_samples.push(elapsed);
         }
         let p1_stats = compute_stats(&mut p1_samples);
+        let context = context.unwrap_or_else(|| (self.part1)(&parsed_data).1);
 
-        // Extract context once from Part 1 to supply to Part 2
-        let (_p1_check, context) = (self.part1)(&parsed_data);
+        // 3. Benchmark Part 2 (probe first, then warm up before timed samples)
+        let probe_start = Instant::now();
+        let probe_p2: Solution = (self.part2)(black_box(&parsed_data), black_box(&context)).into();
+        let probe_elapsed = probe_start.elapsed();
 
-        // Initial check for Part 2
-        let initial_p2 = (self.part2)(&parsed_data, &context);
-
-        let (p2_sol, p2_stats) = if initial_p2 == Solution::None {
+        let (p2_sol, p2_stats) = if probe_p2 == Solution::None {
             (Solution::None, None)
+        } else if warmup == 0 {
+            let mut p2_samples = Vec::with_capacity(samples);
+            p2_samples.push(probe_elapsed);
+            for _ in 1..samples {
+                let start = Instant::now();
+                let res = (self.part2)(black_box(&parsed_data), black_box(&context));
+                let elapsed = start.elapsed();
+                black_box(res);
+                p2_samples.push(elapsed);
+            }
+            (probe_p2, Some(compute_stats(&mut p2_samples)))
         } else {
             for _ in 0..warmup {
                 black_box((self.part2)(black_box(&parsed_data), black_box(&context)));
@@ -200,12 +231,11 @@ where
                 black_box(res);
                 p2_samples.push(elapsed);
             }
-            (initial_p2, Some(compute_stats(&mut p2_samples)))
+            (probe_p2, Some(compute_stats(&mut p2_samples)))
         };
 
-        let total_median = parse_stats.median
-            + p1_stats.median
-            + p2_stats.map(|s| s.median).unwrap_or(Duration::ZERO);
+        let compute_median = p1_stats.median + p2_stats.map_or(Duration::ZERO, |s| s.median);
+        let total_median = parse_stats.median + compute_median;
 
         BenchmarkResult {
             day: self.day,
@@ -214,11 +244,13 @@ where
             parse_stats,
             p1_stats,
             p2_stats,
+            compute_median,
             total_median,
         }
     }
 }
 
+#[inline]
 fn compute_stats(samples: &mut [Duration]) -> TimingStats {
     samples.sort_unstable();
     let min = samples[0];
@@ -247,11 +279,8 @@ where
     Box::new(DaySolver {
         day,
         parse,
-        part1: move |data| {
-            let (s1, ctx) = part1(data);
-            (s1.into(), ctx)
-        },
-        part2: move |data, ctx| part2(data, ctx).into(),
+        part1,
+        part2,
     })
 }
 
@@ -273,24 +302,30 @@ fn main() {
         .any(|a| a == "--bench" || a == "-bench" || a == "-mean");
     let is_test = args.iter().any(|a| a == "--test" || a == "-t");
 
-    let runs_per_day = if is_bench { 100 } else { 1 };
+    let runs_per_day = if is_bench { 500 } else { 1 };
     let warmup_runs = if is_bench { 10 } else { 0 };
 
     let days_to_run = parse_selected_days(&args);
     if days_to_run.is_empty() {
-        eprintln!("\x1b[1;31mError:\x1b[0m No valid day numbers (1..=25) provided.");
+        eprintln!("\x1b[1;31mError:\x1b[0m No valid day numbers (1..=12) provided.");
         return;
     }
 
-    print!("\x1b[2J\x1b[H");
+    let stdout = io::stdout();
+    let mut out = BufWriter::new(stdout.lock());
+
+    let _ = write!(out, "\x1b[2J\x1b[H");
+    let _ = out.flush();
 
     let mut total_duration = Duration::ZERO;
+    let mut total_compute_duration = Duration::ZERO;
     let mut last_clipboard_str = String::new();
 
     for day in days_to_run {
         let (runner, input_file) = match get_day_runner(day, is_test) {
             Some(entry) => entry,
             None => {
+                let _ = out.flush();
                 eprintln!(
                     "\x1b[33m[Day {:02}] Solver not implemented yet. Skipping.\x1b[0m",
                     day
@@ -299,52 +334,56 @@ fn main() {
             }
         };
 
-        let input_content = match fs::read_to_string(&input_file) {
-            Ok(content) => content,
-            Err(_) => {
-                eprintln!(
-                    "\x1b[31m[Day {:02}] Missing input file: {}\x1b[0m",
-                    day, input_file
-                );
-                continue;
-            }
+        let input_content = match load_or_create_input(day, &input_file, &mut out) {
+            Some(content) => content,
+            None => continue,
         };
 
         let res = runner.run(&input_content, warmup_runs, runs_per_day);
 
         let test_label = if is_test { " (TEST)" } else { "" };
-        println!("\x1b[1m=== Day {:02}{} ===\x1b[0m", res.day, test_label);
-        println!("  · Part 1: \x1b[1;32m{}\x1b[0m", res.p1);
-        println!("  · Part 2: \x1b[1;32m{}\x1b[0m", res.p2);
+        let _ = writeln!(
+            out,
+            "\x1b[1m=== Day {:02}{} ===\x1b[0m",
+            res.day, test_label
+        );
+        let _ = writeln!(out, "  · Part 1: \x1b[1;32m{}\x1b[0m", res.p1);
+        let _ = writeln!(out, "  · Part 2: \x1b[1;32m{}\x1b[0m", res.p2);
 
         if is_bench {
-            println!(
+            let _ = writeln!(
+                out,
                 "Parse:  \x1b[33m{:.3?}\x1b[0m \x1b[2m[min: {:.3?}, mean: {:.3?}]\x1b[0m",
                 res.parse_stats.median, res.parse_stats.min, res.parse_stats.mean
             );
-            println!(
+            let _ = writeln!(
+                out,
                 "Part 1: \x1b[33m{:.3?}\x1b[0m \x1b[2m[min: {:.3?}, mean: {:.3?}]\x1b[0m",
                 res.p1_stats.median, res.p1_stats.min, res.p1_stats.mean
             );
             if let Some(p2_s) = res.p2_stats {
-                println!(
+                let _ = writeln!(
+                    out,
                     "Part 2: \x1b[33m{:.3?}\x1b[0m \x1b[2m[min: {:.3?}, mean: {:.3?}]\x1b[0m",
                     p2_s.median, p2_s.min, p2_s.mean
                 );
             }
-            println!("Total:  \x1b[1;36m{:.3?}\x1b[0m", res.total_median);
         } else {
-            println!("Parse:  \x1b[33m{:.3?}\x1b[0m", res.parse_stats.median);
-            println!("Part 1: \x1b[33m{:.3?}\x1b[0m", res.p1_stats.median);
+            let _ = writeln!(out, "Parse:  \x1b[33m{:.3?}\x1b[0m", res.parse_stats.median);
+            let _ = writeln!(out, "Part 1: \x1b[33m{:.3?}\x1b[0m", res.p1_stats.median);
             if let Some(p2_s) = res.p2_stats {
-                println!("Part 2: \x1b[33m{:.3?}\x1b[0m", p2_s.median);
+                let _ = writeln!(out, "Part 2: \x1b[33m{:.3?}\x1b[0m", p2_s.median);
             }
-            println!("Total:  \x1b[1;36m{:.3?}\x1b[0m", res.total_median);
         }
 
-        println!();
+        let _ = writeln!(
+            out,
+            "Total:  \x1b[1;36m{:.3?}\x1b[0m \x1b[2m(\x1b[33m{:.3?}\x1b[0m computing)\x1b[0m\n",
+            res.total_median, res.compute_median
+        );
 
         total_duration += res.total_median;
+        total_compute_duration += res.compute_median;
 
         last_clipboard_str = match &res.p2 {
             Solution::None => res.p1.to_string(),
@@ -352,19 +391,75 @@ fn main() {
         };
     }
 
-    println!(
-        "Total Execution Time: \x1b[1;36m{:.3?}\x1b[0m",
-        total_duration
+    let _ = writeln!(
+        out,
+        "Total Execution Time: \x1b[1;36m{:.3?}\x1b[0m \x1b[2m(\x1b[33m{:.3?}\x1b[0m computing)\x1b[0m",
+        total_duration, total_compute_duration
     );
+    let _ = out.flush();
 
     if !last_clipboard_str.is_empty() && last_clipboard_str != "—" {
         copy_to_clipboard(&last_clipboard_str);
     }
 }
 
+fn load_or_create_input<W: Write>(day: u8, input_file: &str, out: &mut W) -> Option<String> {
+    if let Ok(content) = fs::read_to_string(input_file) {
+        return Some(content);
+    }
+
+    let _ = out.flush();
+    eprintln!(
+        "\x1b[1;33m[Day {:02}] WARNING:\x1b[0m Input file `\x1b[1m{}\x1b[0m` was not found.",
+        day, input_file
+    );
+    eprint!("Create an empty `{}` now? [y/N]: ", input_file);
+    let _ = io::stderr().flush();
+
+    let mut answer = String::new();
+    if io::stdin().read_line(&mut answer).is_err() {
+        return None;
+    }
+
+    let trimmed = answer.trim();
+    if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
+        if let Some(parent) = Path::new(input_file).parent()
+            && let Err(err) = fs::create_dir_all(parent)
+        {
+            eprintln!(
+                "\x1b[1;31m[Day {:02}] Error:\x1b[0m Could not create directory `{}`: {}",
+                day,
+                parent.display(),
+                err
+            );
+            return None;
+        }
+
+        match fs::write(input_file, "") {
+            Ok(()) => {
+                eprintln!(
+                    "\x1b[1;32m[Day {:02}] Created empty file `{}`.\x1b[0m\n",
+                    day, input_file
+                );
+                Some(String::new())
+            }
+            Err(err) => {
+                eprintln!(
+                    "\x1b[1;31m[Day {:02}] Error:\x1b[0m Failed to create `{}`: {}",
+                    day, input_file, err
+                );
+                None
+            }
+        }
+    } else {
+        eprintln!("\x1b[2m[Day {:02}] Skipped.\x1b[0m\n", day);
+        None
+    }
+}
+
 fn parse_selected_days(args: &[String]) -> Vec<u8> {
     if args.iter().any(|a| a == "all") {
-        return (1..=25).collect();
+        return (1..=12).collect();
     }
 
     args.iter()
@@ -389,7 +484,9 @@ fn get_day_runner(day: u8, is_test: bool) -> Option<(Box<dyn DayRunner>, String)
         5 => make_runner(5, day05::parse, day05::part1, day05::part2),
         6 => make_runner(6, day06::parse, day06::part1, day06::part2),
         7 => make_runner(7, day07::parse, day07::part1, day07::part2),
-
+        8 => make_runner(8, day08::parse, day08::part1, day08::part2),
+        // 9 => make_runner(9, day09::parse, day09::part1, day09::part2),
+        // 10 => make_runner(10, day10::parse, day10::part1, day10::part2),
         _ => return None,
     };
 
@@ -397,14 +494,14 @@ fn get_day_runner(day: u8, is_test: bool) -> Option<(Box<dyn DayRunner>, String)
 }
 
 fn copy_to_clipboard(text: &str) {
-    let (tool, args) = if env::var("WAYLAND_DISPLAY").is_ok() {
-        ("wl-copy", vec![])
+    let (tool, args): (&str, &[&str]) = if env::var_os("WAYLAND_DISPLAY").is_some() {
+        ("wl-copy", &[])
     } else {
-        ("xclip", vec!["-selection", "clipboard"])
+        ("xclip", &["-selection", "clipboard"])
     };
 
     let mut child = match Command::new(tool)
-        .args(&args)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -415,7 +512,6 @@ fn copy_to_clipboard(text: &str) {
     };
 
     if let Some(mut stdin) = child.stdin.take() {
-        use std::io::Write;
         let _ = stdin.write_all(text.as_bytes());
     }
     let _ = child.wait();

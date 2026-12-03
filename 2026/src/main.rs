@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 mod day01;
 mod day02;
-// mod day03;
+mod day03;
 // mod day04;
 // mod day05;
 // mod day06;
@@ -479,7 +479,7 @@ fn get_day_runner(day: u8, is_test: bool) -> Option<(Box<dyn DayRunner>, String)
     let runner: Box<dyn DayRunner> = match day {
         1 => make_runner(1, day01::parse, day01::part1, day01::part2),
         2 => make_runner(2, day02::parse, day02::part1, day02::part2),
-        // 3 => make_runner(3, day03::parse, day03::part1, day03::part2),
+        3 => make_runner(3, day03::parse, day03::part1, day03::part2),
         // 4 => make_runner(4, day04::parse, day04::part1, day04::part2),
         // 5 => make_runner(5, day05::parse, day05::part1, day05::part2),
         // 6 => make_runner(6, day06::parse, day06::part1, day06::part2),
