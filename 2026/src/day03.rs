@@ -35,7 +35,7 @@ pub fn parse(input: &str) -> ParsedData {
     }
 }
 
-pub fn part1(data: &ParsedData) -> (u64, ()) {
+pub fn part1(data: &ParsedData) -> (u64, u64) {
     let p1_val = data
         .trees
         .iter()
@@ -55,10 +55,10 @@ pub fn part1(data: &ParsedData) -> (u64, ()) {
                 .count() as u64
         })
         .sum();
-    (p1_val, ())
+    (p1_val, p1_val)
 }
 
-pub fn part2(data: &ParsedData, _ctx: &()) -> Option<u64> {
+pub fn part2(data: &ParsedData, ctx: &u64) -> Option<u64> {
     let p2_val: u64 = data
         .trees
         // .par_iter()
@@ -70,6 +70,7 @@ pub fn part2(data: &ParsedData, _ctx: &()) -> Option<u64> {
 
             data.trees[i + 1..] // take all the next trees
                 .iter()
+                .skip_while(|&&a| a / data.width == y)
                 .take_while(|&&a| a / data.width - y <= x) // bc by construction i > j => y_i > y_j
                 .filter(|&&a| {
                     let ax = a % data.width;
@@ -93,5 +94,5 @@ pub fn part2(data: &ParsedData, _ctx: &()) -> Option<u64> {
         })
         .sum();
 
-    Some(p2_val)
+    Some(p2_val + ctx)
 }
