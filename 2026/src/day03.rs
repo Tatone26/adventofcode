@@ -18,7 +18,7 @@ pub fn parse(input: &str) -> ParsedData {
 
     let grid: Vec<bool> = lines
         .iter()
-        .flat_map(|s| s.chars().map(|c| c == '#'))
+        .flat_map(|s| s.bytes().map(|c| c == b'#'))
         .collect();
 
     let trees: Vec<usize> = grid
@@ -61,7 +61,7 @@ pub fn part1(data: &ParsedData) -> (u64, u64) {
 pub fn part2(data: &ParsedData, ctx: &u64) -> Option<u64> {
     let p2_val: u64 = data
         .trees
-        // .par_iter()
+        //.par_iter()
         .iter()
         .enumerate()
         .map(|(i, &pos)| {
@@ -72,16 +72,10 @@ pub fn part2(data: &ParsedData, ctx: &u64) -> Option<u64> {
                 .iter()
                 .skip_while(|&&a| a / data.width == y)
                 .take_while(|&&a| a / data.width - y <= x) // bc by construction i > j => y_i > y_j
+                .filter(|&&a| a % data.width > x)
                 .filter(|&&a| {
-                    let ax = a % data.width;
-                    let ay = a / data.width;
-
-                    if ax <= x {
-                        return false;
-                    }
-
-                    let dx = ax - x;
-                    let dy = ay - y; // necessarily >= 0 by construction, will grow too
+                    let dx = a % data.width - x;
+                    let dy = a / data.width - y; // necessarily >= 0 by construction, will grow too
 
                     // we do have dy + y <= x here
                     // Ensure the other two rotated potential corners stay within grid bounds

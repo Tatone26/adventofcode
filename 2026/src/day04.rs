@@ -1,33 +1,34 @@
+use itertools::Itertools;
+
 pub struct ParsedData {
-    pub lines: Vec<String>,
+    pub lines: Vec<Vec<u8>>,
 }
 
 pub fn parse(input: &str) -> ParsedData {
-    let lines = input.lines().map(|s| s.trim().to_string()).collect();
+    let lines: Vec<Vec<u8>> = input
+        .lines()
+        .map(|s| s.trim().as_bytes().to_vec())
+        .collect();
     ParsedData { lines }
 }
 
-fn find_best_program_len(line: &str) -> usize {
+fn find_best_program_len(line: &[u8]) -> usize {
     let n = line.len();
     let mut min_size = 1;
     let mut correct_program = false;
     while !correct_program && min_size < n {
         correct_program = true;
-        for i in 0..min_size {
-            let mut char_to_check = line.chars().nth(i).unwrap_or('?');
-            for c in line
-                .chars()
-                .skip(i + min_size)
+        let size_to_test = min_size;
+        for i in 0..size_to_test {
+            let ok = line[i..]
+                .iter()
                 .step_by(min_size)
-                .filter(|&c| c != '?')
-            {
-                if char_to_check == '?' {
-                    char_to_check = c;
-                } else if c != char_to_check {
-                    correct_program = false;
-                    min_size += 1;
-                    break;
-                } // else correct.
+                .filter(|&&c| c != b'?')
+                .all_equal();
+            if !ok {
+                min_size += 1;
+                correct_program = false;
+                break;
             }
         }
     }
@@ -46,9 +47,7 @@ pub fn part1(data: &ParsedData) -> (usize, ()) {
 }
 
 pub fn part2(data: &ParsedData, _ctx: &()) -> Option<usize> {
-    let line: String = data.lines.iter().flat_map(|s| s.chars()).collect();
+    let line = data.lines.concat();
     let p2_val = find_best_program_len(&line).max(1);
     Some(p2_val)
 }
-
-// 8205 : too high
