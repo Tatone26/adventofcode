@@ -149,11 +149,9 @@ pub fn part1(data: &ParsedData) -> (u64, MyCache) {
 pub fn part2(data: &ParsedData, _cache: &MyCache) -> Option<u64> {
     // Simple cache/queue method ; since we have only 10000 max number we can get to it works great.
     let mut cache = [false; 10000];
-    let mut queue: Vec<u32> = Vec::new();
+    let mut queue: Vec<u32> = Vec::with_capacity(10000);
     cache[0] = true;
     queue.push(0);
-
-    // an idea may be to try and cache BEFORE apply_op, but that may be too much.
 
     while let Some(x) = queue.pop() {
         for i in data.ops.iter() {
