@@ -21,8 +21,8 @@ mod day06;
 mod day07;
 mod day08;
 mod day09;
-// mod day10;
-// mod day11;
+mod day10;
+mod day11;
 // mod day12;
 
 // ============================================================================
@@ -488,6 +488,8 @@ fn get_day_runner(day: u8, is_test: bool) -> Option<(Box<dyn DayRunner>, String)
         7 => make_runner(7, day07::parse, day07::part1, day07::part2),
         8 => make_runner(8, day08::parse, day08::part1, day08::part2),
         9 => make_runner(9, day09::parse, day09::part1, day09::part2),
+        10 => make_runner(10, day10::parse, day10::part1, day10::part2),
+        11 => make_runner(11, day11::parse, day11::part1, day11::part2),
 
         _ => return None,
     };
